@@ -4,14 +4,14 @@
    ============================================================================ */
 'use strict';
 var CFG = window.APP_CONFIG || {}, DEMO = !/^https:\/\/script\.google(usercontent)?\.com\//.test(CFG.GAS_API_URL || '') && !/^http:\/\/localhost/.test(CFG.GAS_API_URL || '');
-var VERSI = '1.0.0';
+var VERSI = '1.1.0';
 function debounce(fn, ms) { var t; return function () { var a = arguments; clearTimeout(t); t = setTimeout(function () { fn.apply(null, a); }, ms); }; }
 function jeda(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function muatSkrip(src) { muatSkrip.c = muatSkrip.c || {}; return muatSkrip.c[src] || (muatSkrip.c[src] = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src + '?v=' + VERSI; s.async = false; s.onload = ok; s.onerror = function () { delete muatSkrip.c[src]; no(new Error('Gagal memuat ' + src)); }; document.head.appendChild(s); })); }
 var simpanLokal = { get: function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
 var simpanSesi = { get: function (k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } }, set: function (k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
 
-var BACA = {}; 'katalog.publik auth.boot dash.data unit.list booking.list tukar.list jual.list crm.list crm.detail notif.list tim.data dok.list dok.siapkan dok.lihat dok.verifikasi pengaturan.data blast.hitung sistem.monitor impor.cek mig.baca wa.perangkat'.split(' ').forEach(function (a) { BACA[a] = 1; });
+var BACA = {}; 'katalog.publik auth.boot dash.data unit.list booking.list tukar.list jual.list crm.list crm.detail notif.list tim.data dok.list dok.siapkan dok.lihat dok.verifikasi pengaturan.data blast.hitung sistem.monitor impor.cek mig.baca wa.perangkat peta.titik akun.data'.split(' ').forEach(function (a) { BACA[a] = 1; });
 var BATCH_TIDAK = { 'dok.verifikasi': 1, 'sistem.monitor': 1, 'impor.cek': 1, 'mig.baca': 1, 'wa.perangkat': 1 };
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);

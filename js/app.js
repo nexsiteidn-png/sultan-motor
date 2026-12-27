@@ -49,12 +49,21 @@ document.addEventListener('click', function (e) { var t = e.target.closest && e.
 
 /* ---------- katalog publik ---------- */
 var K = { unit: [], s: {}, f: { chip: 'Semua Motor' }, siap: false };
+/* Peta tertanam (tanpa kunci API): titik dari link Google Maps di Pengaturan, atau alamat showroom bila belum ada */
+function urlPetaTanam(s) { if (/^https:\/\/www\.google\.com\/maps\/embed\?pb=[^\s"'<>]+$/.test(s.maps_embed || '')) return s.maps_embed; var q = s.maps_titik || s.alamat || 'Jl. Argopuro No.104, Rambipuji, Jember'; return 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=16&hl=id&output=embed'; }
 var SUMBER = (function () { var q = new URLSearchParams(location.search).get('dari'), r = document.referrer, s = { ig: 'Instagram', instagram: 'Instagram', fb: 'Facebook', facebook: 'Facebook', wa: 'WhatsApp' }[q] || (/instagram/.test(r) ? 'Instagram' : /facebook|fb\./.test(r) ? 'Facebook' : simpanSesi.get('sumber') || 'Website'); simpanSesi.set('sumber', s); return s; })();
+/* Instagram/Facebook tersimpan sebagai nama akun atau link lengkap (link Bagikan, profile.php) */
+function linkSosmed(k, v) { v = String(v || ''); if (!v) return ''; if (/^https:\/\//.test(v)) return v; return (k === 'instagram' ? 'https://www.instagram.com/' : 'https://www.facebook.com/') + v; }
 function waUrl(pesan, ke) { return 'https://wa.me/' + (ke ? hp62(ke) : K.s.wa || '') + '?text=' + encodeURIComponent(pesan); }
 function pasangKontak() {
-  var s = K.s, maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sultan Motor, ' + (s.alamat || 'Jl. Argopuro No.104, Rambigundam, Rambipuji, Jember')), set = function (q, h) { $$(q).forEach(function (a) { a.href = h; a.target = '_blank'; a.rel = 'noopener'; }); };
-  $$('[data-wa]').forEach(function (a) { a.href = waUrl(a.getAttribute('data-wa')); a.target = '_blank'; a.rel = 'noopener'; }); set('[data-ig]', 'https://instagram.com/' + s.instagram); set('[data-fb]', 'https://facebook.com/' + s.facebook); set('[data-peta]', maps);
-  $$('[data-ig-nama]').forEach(function (x) { x.textContent = 'Instagram @' + s.instagram; }); $$('[data-wa-nomor]').forEach(function (x) { x.textContent = 'WhatsApp +' + String(s.wa).replace(/^(\d{2})(\d{3})(\d{4})(\d+)$/, '$1 $2-$3-$4'); }); $$('[data-alamat]').forEach(function (x) { x.textContent = s.alamat; }); $$('[data-jam]').forEach(function (x) { x.hidden = !s.jam_buka; x.textContent = 'Jam buka: ' + s.jam_buka; });
+  var s = K.s, maps = s.maps_url || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sultan Motor, ' + (s.alamat || 'Jl. Argopuro No.104, Rambigundam, Rambipuji, Jember'))), set = function (q, h) { $$(q).forEach(function (a) { a.href = h; a.target = '_blank'; a.rel = 'noopener'; }); };
+  $$('[data-wa]').forEach(function (a) { a.href = waUrl(a.getAttribute('data-wa')); a.target = '_blank'; a.rel = 'noopener'; }); set('[data-ig]', linkSosmed('instagram', s.instagram)); set('[data-fb]', linkSosmed('facebook', s.facebook)); set('[data-peta]', maps);
+  /* Toko online: tombol hanya tampil bila linknya sudah diisi di Pengaturan */
+  ['shopee', 'tokopedia'].forEach(function (k) { $$('[data-' + k + ']').forEach(function (a) { a.style.display = s[k] ? '' : 'none'; if (s[k]) { a.href = s[k]; a.target = '_blank'; a.rel = 'noopener'; } }); });
+  /* Instagram & Facebook: sembunyikan tombolnya bila akun dikosongkan di Pengaturan */
+  [['ig', 'instagram'], ['fb', 'facebook']].forEach(function (x) { $$('[data-' + x[0] + ']').forEach(function (a) { a.style.display = s[x[1]] ? '' : 'none'; }); });
+  $$('[data-peta-tanam]').forEach(function (f) { var u = urlPetaTanam(s); if (f.getAttribute('src') !== u) f.setAttribute('src', u); });
+  $$('[data-ig-nama]').forEach(function (x) { x.textContent = s.instagram ? 'Instagram @' + s.instagram : 'Instagram'; }); $$('[data-wa-nomor]').forEach(function (x) { x.textContent = 'WhatsApp +' + String(s.wa).replace(/^(\d{2})(\d{3})(\d{4})(\d+)$/, '$1 $2-$3-$4'); }); $$('[data-alamat]').forEach(function (x) { x.textContent = s.alamat; }); $$('[data-jam]').forEach(function (x) { x.hidden = !s.jam_buka; x.textContent = 'Jam buka: ' + s.jam_buka; });
   $$('[data-fee]').forEach(function (x) { x.textContent = 'Rp ' + Math.round(s.booking_fee / 1000) + 'rb'; }); $$('[data-fee2]').forEach(function (x) { x.textContent = rp(s.booking_fee); });
 }
 /* Selama kontak masih contoh, tautan ditahan supaya tidak menghubungi orang yang tidak dikenal */

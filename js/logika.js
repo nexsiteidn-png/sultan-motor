@@ -6,7 +6,7 @@
    Tidak ada panggilan Google atau browser di sini. Semua lewat SM.env.
    ============================================================================ */
 var SM = (typeof SM === 'undefined' || !SM) ? {} : SM;
-SM.VERSI = '1.0.0';
+SM.VERSI = '1.1.0';
 SM.env = SM.env || null;
 
 /* ---------- Skema tabel (tab Google Sheets) ---------- */
@@ -46,6 +46,11 @@ SM.SETELAN = {
   wa: '6281234567890',
   instagram: 'sultanmotor.jember',
   facebook: 'sultanmotor.rambipuji',
+  maps_url: '',
+  maps_titik: '',
+  maps_embed: '',
+  shopee: '',
+  tokopedia: '',
   jam_buka: '',
   booking_fee: '500000',
   target_bulanan: '18',
@@ -62,7 +67,7 @@ SM.SETELAN = {
   blast_batch: '20',
   batas_mengendap: '45'
 };
-SM.SETELAN_PUBLIK = ['nama', 'subtitle', 'alamat', 'wa', 'instagram', 'facebook', 'jam_buka', 'booking_fee', 'ketentuan_booking', 'lama_garansi', 'kontak_contoh'];
+SM.SETELAN_PUBLIK = ['nama', 'subtitle', 'alamat', 'wa', 'instagram', 'facebook', 'maps_url', 'maps_titik', 'maps_embed', 'shopee', 'tokopedia', 'jam_buka', 'booking_fee', 'ketentuan_booking', 'lama_garansi', 'kontak_contoh'];
 
 /* ---------- Kejadian notifikasi ---------- */
 SM.EVENTS = {
@@ -130,6 +135,14 @@ SM.verifikasiToken = function (t, sesi) {
   } catch (e) { return null; }
 };
 SM.sama = function (a, b) { a = String(a); b = String(b); if (a.length !== b.length) return false; var r = 0; for (var i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+/* Kata sandi / PIN login: minimal 6 karakter (boleh 6 angka), bukan pola yang mudah ditebak */
+SM.SANDI_LEMAH = ['123456', '654321', '123123', '112233', '121212', '123321', '111222', '696969', '102030', 'sultan', 'sultan123', 'password', 'qwerty', 'admin123', 'abcdef'];
+SM.cekSandiBaru = function (s) {
+  s = String(s || ''); if (s.length < 6) return 'Minimal 6 karakter (boleh 6 angka).'; if (s.length > 64) return 'Maksimal 64 karakter.';
+  if (/^(.)\1+$/.test(s) || SM.SANDI_LEMAH.indexOf(s.toLowerCase()) > -1) return 'Terlalu mudah ditebak. Pilih yang lain.';
+  if (/^\d+$/.test(s)) { var naik = true, turun = true; for (var i = 1; i < s.length; i++) { if ((+s[i] - +s[i - 1] + 10) % 10 !== 1) naik = false; if ((+s[i - 1] - +s[i] + 10) % 10 !== 1) turun = false; } if (naik || turun) return 'Angka berurutan mudah ditebak. Pilih yang lain.'; }
+  return '';
+};
 SM.simpanSandi = function (kunci, sandi) { var g = SM.env.uuid(); SM.env.setProp(kunci, JSON.stringify({ g: g, h: SM.env.hash(sandi, g) })); };
 SM.cekSandi = function (kunci, sandi) { var o = SM.json(SM.env.prop(kunci), null); return !!o && SM.sama(o.h, SM.env.hash(sandi, o.g)); };
 /* Batas percobaan: 5x salah = terkunci 15 menit */
@@ -224,7 +237,7 @@ SM.aksi('dok.verifikasi', '*', false, function (ctx, p) {
 /* ============================================================ LOGIN & KERANGKA ADMIN */
 SM.aksi('auth.login', '*', true, function (ctx, p) {
   var un = SM.teks(p.username, 40).toLowerCase(), u = SM.env.db.all('PENGGUNA').filter(function (r) { return String(r.username).toLowerCase() === un; })[0];
-  SM.cobaan('login_' + un, function () { return u && u.aktif === 'YA' && SM.cekSandi('AKUN_' + u.id, String(p.sandi || '')); }, 'Username atau kata sandi salah.');
+  SM.cobaan('login_' + un, function () { return u && u.aktif === 'YA' && SM.cekSandi('AKUN_' + u.id, String(p.sandi || '')); }, 'Username atau PIN / kata sandi salah.');
   SM.env.db.update('PENGGUNA', u.id, { terakhir_masuk: SM.env.now() }); SM.catat({ u: u }, 'masuk', u.nama + ' masuk ke halaman admin');
   return { token: SM.buatToken(u), aku: { id: u.id, nama: u.nama, peran: u.peran } };
 });
@@ -235,10 +248,25 @@ SM.aksi('auth.boot', S_, false, function (ctx) {
       pembeli: db.all('KONTAK').filter(function (r) { return r.followup_tgl && r.followup_tgl <= h; }).length, tim: db.all('TUGAS').filter(function (r) { return r.status !== 'Selesai' && r.untuk === ctx.u.id; }).length } };
 });
 SM.aksi('sandi.ganti', S_, true, function (ctx, p) {
-  SM.cobaan('ganti_' + ctx.u.id, function () { return SM.cekSandi('AKUN_' + ctx.u.id, String(p.lama || '')); }, 'Kata sandi lama salah.');
-  if (String(p.baru || '').length < 8) throw SM.galat('ISIAN', 'Kata sandi baru minimal 8 karakter.', { baru: 'Minimal 8 karakter.' });
-  SM.simpanSandi('AKUN_' + ctx.u.id, p.baru); SM.env.setProp('REV_' + ctx.u.id, Date.now()); SM.catat(ctx, 'akun', ctx.u.nama + ' mengganti kata sandi');
+  var baru = String(p.baru || ''), m = SM.cekSandiBaru(baru); if (m) throw SM.galat('ISIAN', m, { baru: m });
+  if (p.ulang !== undefined && String(p.ulang) !== baru) throw SM.galat('ISIAN', 'Ulangi PIN / kata sandi baru dengan sama persis.', { ulang: 'Belum sama dengan yang baru.' });
+  SM.cobaan('ganti_' + ctx.u.id, function () { return SM.cekSandi('AKUN_' + ctx.u.id, String(p.lama || '')); }, 'Kata sandi / PIN sekarang salah.');
+  if (SM.cekSandi('AKUN_' + ctx.u.id, baru)) throw SM.galat('ISIAN', 'PIN / kata sandi baru sama dengan yang lama.', { baru: 'Sama dengan yang lama.' });
+  SM.simpanSandi('AKUN_' + ctx.u.id, baru); SM.env.setProp('REV_' + ctx.u.id, Date.now()); SM.catat(ctx, 'akun', ctx.u.nama + ' mengganti PIN / kata sandi login');
   return { token: SM.buatToken(ctx.u) };
+});
+/* Akun Saya: setiap pengguna (pemilik & staf) bisa melihat dan mengganti username, nama, dan PIN login sendiri */
+SM.aksi('akun.data', S_, false, function (ctx) { var u = SM.env.db.get('PENGGUNA', ctx.u.id) || {}; return { id: ctx.u.id, username: u.username || '', nama: u.nama || ctx.u.nama, peran: ctx.u.peran, terakhir: u.terakhir_masuk || '', adaPin: !!SM.env.prop('PIN_' + ctx.u.id) }; });
+SM.aksi('akun.saya', S_, true, function (ctx, p) {
+  var db = SM.env.db, u = db.get('PENGGUNA', ctx.u.id); if (!u) throw SM.galat('ISIAN', 'Akun tidak ditemukan.');
+  var un = SM.teks(p.username, 30).toLowerCase().trim(), nama = SM.teks(p.nama, 60).trim(), f = {};
+  if (!/^[a-z0-9._-]{3,30}$/.test(un)) f.username = '3–30 huruf kecil, angka, titik, garis bawah, atau strip. Tanpa spasi.';
+  else if (db.all('PENGGUNA').some(function (r) { return r.username === un && r.id !== u.id; })) f.username = 'Username sudah dipakai akun lain.';
+  if (nama.length < 2) f.nama = 'Isi nama yang tampil.'; if (Object.keys(f).length) throw SM.galat('ISIAN', 'Periksa lagi data akun.', f);
+  SM.cobaan('ganti_' + u.id, function () { return SM.cekSandi('AKUN_' + u.id, String(p.sandi || '')); }, 'Kata sandi / PIN sekarang salah.');
+  if (un === u.username && nama === u.nama) return { token: SM.buatToken(ctx.u), username: un, nama: nama, berubah: false };
+  db.update('PENGGUNA', u.id, { username: un, nama: nama }); SM.catat(ctx, 'akun', ctx.u.nama + (un !== u.username ? ' mengganti username menjadi ' + un : ' mengganti nama menjadi ' + nama));
+  return { token: SM.buatToken({ id: u.id, nama: nama, peran: ctx.u.peran }), username: un, nama: nama, berubah: true };
 });
 
 /* ============================================================ PROGRES USAHA */
@@ -357,7 +385,7 @@ SM.aksi('tugas.simpan', S_, true, function (ctx, p) { var db = SM.env.db, j = SM
 SM.aksi('tugas.status', S_, true, function (ctx, p) { var t = SM.env.db.get('TUGAS', p.id); if (!t) return null; var st = SM.pilih(p.status, ['Belum', 'Dikerjakan', 'Selesai'], 'Belum'); SM.env.db.update('TUGAS', t.id, { status: st, selesai: st === 'Selesai' ? SM.env.now() : '' }); if (st === 'Selesai') SM.catat(ctx, 'tugas', ctx.u.nama + ' menyelesaikan "' + t.judul + '"'); return null; });
 SM.aksi('tugas.hapus', S_, true, function (ctx, p) { SM.env.db.hapus('TUGAS', p.id); return null; });
 SM.aksi('pengguna.simpan', P_, true, function (ctx, p) {
-  var db = SM.env.db, un = SM.teks(p.username, 30).toLowerCase(), nama = SM.teks(p.nama, 60), f = {}; if (!/^[a-z0-9._-]{3,30}$/.test(un)) f.username = 'Huruf kecil/angka, minimal 3.'; if (nama.length < 2) f.nama = 'Isi nama.'; if ((!p.id || p.sandi) && String(p.sandi || '').length < 8) f.sandi = 'Minimal 8 karakter.';
+  var db = SM.env.db, un = SM.teks(p.username, 30).toLowerCase(), nama = SM.teks(p.nama, 60), f = {}; if (!/^[a-z0-9._-]{3,30}$/.test(un)) f.username = 'Huruf kecil/angka, minimal 3.'; if (nama.length < 2) f.nama = 'Isi nama.'; if (!p.id || p.sandi) { var ms = SM.cekSandiBaru(p.sandi); if (ms) f.sandi = ms; }
   if (db.all('PENGGUNA').some(function (u) { return u.username === un && u.id !== p.id; })) f.username = 'Username sudah dipakai.'; if (Object.keys(f).length) throw SM.galat('ISIAN', 'Periksa lagi data akun.', f);
   var peran = p.peran === 'pemilik' ? 'pemilik' : 'staf', aktif = p.aktif === false || p.aktif === '' ? '' : 'YA', id = p.id; if (id === ctx.u.id && (peran !== 'pemilik' || !aktif)) throw SM.galat('ISIAN', 'Anda tidak bisa menurunkan akses akun sendiri.');
   if (id) { if (!db.get('PENGGUNA', id)) throw SM.galat('ISIAN', 'Akun tidak ditemukan.'); db.update('PENGGUNA', id, { username: un, nama: nama, peran: peran, aktif: aktif }); if (id !== ctx.u.id) SM.env.setProp('REV_' + id, Date.now()); }
@@ -394,7 +422,7 @@ SM.aksi('dok.buat', S_, true, function (ctx, p) {
 SM.aksi('dok.lihat', S_, false, function (ctx, p) { var d = SM.env.db.get('DOKUMEN', p.id); if (!d) throw SM.galat('ISIAN', 'Dokumen tidak ditemukan.'); var o = {}; Object.keys(d).forEach(function (k) { o[k] = d[k]; }); o.data = SM.json(d.data, {}); return o; });
 SM.ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 SM.aksi('dok.terbit', P_, true, function (ctx, p) {
-  var d = SM.env.db.get('DOKUMEN', p.id); if (!d || d.status !== 'DRAF') throw SM.galat('ISIAN', 'Hanya draf yang bisa diterbitkan.'); if (!SM.env.prop('PIN_' + ctx.u.id)) throw SM.galat('PIN_BELUM', 'Buat PIN tanda tangan dulu di Pengaturan > Keamanan.');
+  var d = SM.env.db.get('DOKUMEN', p.id); if (!d || d.status !== 'DRAF') throw SM.galat('ISIAN', 'Hanya draf yang bisa diterbitkan.'); if (!SM.env.prop('PIN_' + ctx.u.id)) throw SM.galat('PIN_BELUM', 'Buat PIN tanda tangan dulu di menu Akun Saya.');
   SM.cobaan('pin_' + ctx.u.id, function () { return SM.cekSandi('PIN_' + ctx.u.id, String(p.pin || '')); }, 'PIN salah.');
   var kini = SM.env.now(), th = kini.slice(0, 4), k = 'NOMOR_' + d.kode_jenis + '_' + th, n = (Number(SM.env.prop(k)) || 0) + 1; SM.env.setProp(k, n);
   var nomor = ('00' + n).slice(-3) + '/' + d.kode_jenis + '/SM/' + SM.ROMAWI[+kini.slice(5, 7) - 1] + '/' + th, kode = SM.env.sha(SM.env.uuid() + d.id).toUpperCase().slice(0, 20), v = SM.json(d.data, {}); v.NOMOR = nomor; v.KODE_VERIFIKASI = kode; v.NAMA_PEJABAT = ctx.u.nama;
@@ -406,10 +434,59 @@ SM.aksi('pin.simpan', P_, true, function (ctx, p) { if (!/^\d{6}$/.test(String(p
 
 /* ============================================================ PENGATURAN & SISTEM (pemilik saja) */
 SM.RAHASIA_BOLEH = ['FONNTE_TOKEN'];
+/* Titik peta dari link Google Maps: koordinat (lat,lng) atau nama tempat. Dipakai peta tertanam di bagian Lokasi. */
+SM.titikPeta = function (u) {
+  u = String(u || ''); var m = u.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || (function (e) { return e ? [e[0], e[2], e[1]] : null; })(u.match(/!2d(-?\d{1,3}\.\d+)!3d(-?\d{1,2}\.\d+)/)) || u.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || u.match(/[?&](?:q|query|ll|center|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i);
+  if (m) return (+m[1]).toFixed(6) + ',' + (+m[2]).toFixed(6);
+  m = u.match(/\/maps\/place\/([^/@?]+)/) || u.match(/[?&](?:q|query)=([^&]+)/); if (!m) return '';
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).replace(/[<>"]/g, '').trim().slice(0, 120); } catch (e) { return ''; }
+};
+SM.titikSah = function (t) { t = String(t || '').trim(); return /^-?\d{1,2}\.\d+,-?\d{1,3}\.\d+$/.test(t) || (t.length <= 120 && !/[<>"]/.test(t)) ? t : ''; };
+SM.POLA_PETA = /^https:\/\/((www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/|share\.google\/|g\.co\/kgs\/)/i;
+SM.POLA_SEMAT = /^https:\/\/www\.google\.com\/maps\/embed\?pb=[^\s"'<>]+$/i;
+/* Isian lokasi boleh berupa link Bagikan atau kode "Sematkan peta" (<iframe src="...">). Hasil: { url, semat } atau { salah }. */
+SM.bacaPeta = function (v) {
+  v = String(v == null ? '' : v).trim(); if (!v) return { url: '', semat: '' };
+  var m = v.match(/<iframe[^>]*\ssrc=["']([^"']+)["']/i); if (m) v = m[1].replace(/&amp;/g, '&'); else if (/</.test(v)) return { salah: 'Kode sematan tidak dikenali. Salin ulang dari Google Maps > Bagikan > Sematkan peta.' };
+  if (!/^https?:\/\//i.test(v)) v = 'https://' + v; v = v.replace(/^http:/i, 'https:');
+  if (SM.POLA_SEMAT.test(v)) { var t = SM.titikPeta(v); return { url: /^-?\d/.test(t) ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(t) : '', semat: v.slice(0, 3000), titik: t }; }
+  if (v.length > 1000 || !SM.POLA_PETA.test(v)) return { salah: 'Tempel link Google Maps (Bagikan > Salin link) atau kode Sematkan peta.' };
+  return { url: v, semat: '' };
+};
+/* Akun media sosial: terima link apa pun dari tombol Bagikan / bilah alamat, atau nama akun. Simpan nama akun bila bisa, link lengkap bila perlu. */
+SM.akunSosmed = function (k, v) {
+  v = String(v == null ? '' : v).trim().replace(/^@/, ''); if (!v) return { nilai: '' };
+  var ig = k === 'instagram', host = ig ? /^(https?:\/\/)?((www|m)\.)?(instagram\.com|instagr\.am)\//i : /^(https?:\/\/)?((www|m|web|mbasic|id-id)\.)?(facebook\.com|fb\.com)\//i;
+  if (!ig && /^(https?:\/\/)?fb\.me\/[A-Za-z0-9._-]+/i.test(v)) return { nilai: 'https://fb.me/' + v.replace(/^(https?:\/\/)?fb\.me\//i, '').replace(/[?#].*$/, '') };
+  if (host.test(v)) {
+    var jalur = v.replace(host, ''), bag = jalur.replace(/[?#].*$/, '').split('/').filter(Boolean);
+    if (ig) { if (!bag.length || /^(p|reel|reels|stories|explore|tv)$/i.test(bag[0])) return { salah: 'Tempel link profil Instagram, bukan link postingan.' }; v = bag[0]; }
+    else {
+      var pr = jalur.match(/^profile\.php\?(?:[^#]*&)?id=(\d+)/i); if (pr) return { nilai: 'profile.php?id=' + pr[1] };
+      if (!bag.length) return { salah: 'Tempel link halaman Facebook showroom.' };
+      if (/^(share|groups|people|pages|p|pg)$/i.test(bag[0])) return { nilai: 'https://www.facebook.com/' + bag.slice(0, 4).join('/') + '/' };
+      v = bag[0];
+    }
+  } else if (/^https?:\/\//i.test(v) || /\.(com|id|net)\//i.test(v)) return { salah: ig ? 'Bukan link Instagram.' : 'Bukan link Facebook.' };
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(v)) return { salah: 'Tempel link profil atau nama akun saja (tanpa spasi).' };
+  return { nilai: v };
+};
+SM.linkSosmed = function (k, v) { v = String(v || ''); if (!v) return ''; if (/^https:\/\//.test(v)) return v; return (k === 'instagram' ? 'https://www.instagram.com/' : 'https://www.facebook.com/') + v; };
+/* Link pendek (maps.app.goo.gl) tidak memuat koordinat: server membuka alamat tujuannya. Dipanggil sebelum menyimpan, di luar kunci tulis. */
+SM.aksi('peta.titik', P_, false, function (ctx, p) {
+  var b = SM.bacaPeta(SM.teks(p.url, 4000)); if (b.salah) throw SM.galat('ISIAN', b.salah, { maps_url: b.salah }); if (b.semat) return { titik: b.titik || '' }; var u = b.url;
+  var t = SM.titikPeta(u); if (!t && SM.env.ikutiLink) { try { t = SM.titikPeta(SM.env.ikutiLink(u)); } catch (e) { t = ''; } } return { titik: t };
+});
 SM.aksi('pengaturan.data', P_, false, function (ctx) { var s = SM.setelan(); return { setelan: s, matriks: SM.matriks(s), adaPin: !!SM.env.prop('PIN_' + ctx.u.id), rahasia: SM.RAHASIA_BOLEH.map(function (k) { return { kunci: k, ada: SM.env.adaRahasia(k), samar: SM.env.samarRahasia(k) }; }) }; });
 SM.aksi('pengaturan.simpan', P_, true, function (ctx, p) {
   var db = SM.env.db, kini = SM.env.now(), d = p.setelan || {}, f = {}, berubah = []; if (d.wa !== undefined) { d.wa = SM.hp62(d.wa); if (!/^628\d{8,11}$/.test(d.wa)) f.wa = 'Nomor WhatsApp belum benar.'; } if (d.wa_admin) { d.wa_admin = SM.hp08(d.wa_admin); if (!SM.hpValid(d.wa_admin)) f.wa_admin = 'Nomor belum benar.'; }
-  ['instagram', 'facebook'].forEach(function (k) { if (d[k] !== undefined) d[k] = SM.teks(d[k], 100).replace(/^https?:\/\/(www\.)?(instagram|facebook)\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, ''); }); ['booking_fee', 'target_bulanan', 'batas_mengendap'].forEach(function (k) { if (d[k] !== undefined) { d[k] = String(SM.angka(d[k])); if (d[k] === '0') f[k] = 'Isi angka lebih dari 0.'; } });
+  /* Akun media sosial: boleh tempel link profil atau nama akun. Simpan nama akunnya saja (profile.php?id= tetap utuh). */
+  ['instagram', 'facebook'].forEach(function (k) { if (d[k] === undefined) return; var h = SM.akunSosmed(k, SM.teks(d[k], 300)); if (h.salah) f[k] = h.salah; else d[k] = h.nilai; });
+  /* Tautan toko & peta: boleh tempel link lengkap. Kosong = tidak ditampilkan. */
+  var pola = { shopee: /^https:\/\/(([a-z0-9-]+\.)?shopee\.(co\.id|com)|([a-z0-9-]+\.)?shp\.ee)\//i, tokopedia: /^https:\/\/([a-z0-9-]+\.)?tokopedia\.(com|link)\//i };
+  var pesan = { shopee: 'Tempel link toko Shopee, mis. https://shopee.co.id/namatoko', tokopedia: 'Tempel link toko Tokopedia, mis. https://www.tokopedia.com/namatoko' };
+  Object.keys(pola).forEach(function (k) { if (d[k] === undefined) return; var v = SM.teks(d[k], 500).trim(); if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v; if (v && !pola[k].test(v)) { f[k] = pesan[k]; return; } d[k] = v; }); ['booking_fee', 'target_bulanan', 'batas_mengendap'].forEach(function (k) { if (d[k] !== undefined) { d[k] = String(SM.angka(d[k])); if (d[k] === '0') f[k] = 'Isi angka lebih dari 0.'; } });
+  if (d.maps_url !== undefined) { var pt = SM.bacaPeta(SM.teks(d.maps_url, 4000)); if (pt.salah) f.maps_url = pt.salah; else { d.maps_url = pt.url; d.maps_embed = pt.semat; d.maps_titik = pt.semat ? (pt.titik || '') : pt.url ? (SM.titikPeta(pt.url) || SM.titikSah(d.maps_titik)) : ''; } } else { delete d.maps_titik; delete d.maps_embed; }
   if (Object.keys(f).length) throw SM.galat('ISIAN', 'Periksa lagi pengaturan.', f); if (d.wa || d.instagram || d.facebook) d.kontak_contoh = '';
   Object.keys(d).forEach(function (k) { if (!(k in SM.SETELAN)) return; var v = SM.teks(typeof d[k] === 'object' ? JSON.stringify(d[k]) : d[k], 6000), r = db.get('PENGATURAN', k); if (r && String(r.nilai) === v) return; berubah.push(k); if (r) db.update('PENGATURAN', k, { nilai: v, diubah: kini }); else db.insert('PENGATURAN', [{ id: k, nilai: v, diubah: kini }]); });
   if (berubah.length) SM.catat(ctx, 'pengaturan', ctx.u.nama + ' mengubah pengaturan'); return { berubah: berubah.length };
