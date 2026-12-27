@@ -1,7 +1,7 @@
 /* Service worker: hanya menyimpan berkas tampilan. Data dari Google tidak pernah disimpan di sini.
    Naikkan VERSI setiap kali berkas frontend berubah. */
-const VERSI = 'sm-1.0.0';
-const INTI = ['./', 'index.html', 'css/style.css?v=1.0.0', 'js/config.js', 'js/api.js?v=1.0.0', 'js/app.js?v=1.0.0', 'js/admin.js?v=1.0.0', 'manifest.json', 'img/logo.webp', 'video/hero-nmax.webp', 'fonts/afacad-700.woff2', 'fonts/instrument-400.woff2', 'fonts/instrument-600.woff2', 'fonts/mono-600.woff2', 'icons/icon-192.png'];
+const VERSI = 'sm-1.1.0';
+const INTI = ['./', 'index.html', 'css/style.css?v=1.0.1', 'js/config.js', 'js/api.js?v=1.0.1', 'js/app.js?v=1.0.1', 'js/admin.js?v=1.0.1', 'manifest.json', 'img/logo.webp', 'video/hero-nmax.webp', 'fonts/afacad-700.woff2', 'fonts/instrument-400.woff2', 'fonts/instrument-600.woff2', 'fonts/mono-600.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSI).then(c => c.addAll(INTI)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSI).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
